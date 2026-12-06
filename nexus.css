@@ -78,3 +78,8 @@ table.t td { border-bottom:1px solid var(--line); padding:9px 10px; vertical-ali
   .nx-modal { align-items:center; } .nx-dialog { border-radius:14px; }
   .split { display:grid; grid-template-columns:380px 1fr; gap:16px; align-items:start; }
 }
+
+.tile.soon { opacity:.8; border-left-color:#c9d3e3; }
+.tiles.fn { grid-template-columns:1fr; }
+@media (min-width:900px){ .tiles.fn { grid-template-columns:repeat(3,1fr); } }
+.tile b.fn-name { font-size:15px; }

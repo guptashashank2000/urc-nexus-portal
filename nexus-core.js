@@ -101,12 +101,21 @@ const NEXUS = {
       NEXUS.can('ADMIN_USERS') ? link('admin.html#users', 'users', 'Users & access', '👥') : '',
       NEXUS.can('ADMIN_BRANCHES') ? link('admin.html#branches', 'branches', 'Branch master', '🏢') : '',
       (m.is_director || m.roles.includes('FINANCE')) ? link('admin.html#audit', 'audit', 'Audit log', '🧾') : '',
+      link('module.html?m=control', 'control', 'Lookups & change requests', '⚙️'),
     ].join('');
-    const nav =
-      '<div class="nx-brand"><b>' + e(m.portal_name) + '</b><small>' + e(m.company_name) + '</small></div>' +
-      '<div class="nx-group">Overview</div>' + link('index.html', 'home', 'Home', '🏠') +
-      '<div class="nx-group">Operations</div><a class="soon"><span>🚚</span>Yatra · trips &amp; POD <em>next</em></a>' +
-      (admin ? '<div class="nx-group">Control Panel</div>' + admin : '');
+    // Every module on the map gets a menu line; its badge shows the build wave until it is live.
+    const mods = (typeof NEXUS_MODULES !== 'undefined' ? NEXUS_MODULES : []);
+    let nav = '<div class="nx-brand"><b>' + e(m.portal_name) + '</b><small>' + e(m.company_name) + '</small></div>';
+    let lastGroup = '';
+    mods.forEach(md => {
+      if (md.key === 'control') return;
+      if (md.directorOnly && !m.is_director) return;
+      if (md.group !== lastGroup) { nav += '<div class="nx-group">' + e(md.group) + '</div>'; lastGroup = md.group; }
+      const href = md.href || ('module.html?m=' + md.key);
+      const badge = md.wave ? '<em>W' + md.wave + '</em>' : '';
+      nav += '<a href="' + href + '" class="' + (active === md.key ? 'on' : '') + '"><span>' + md.icon + '</span>' + e(md.name) + badge + '</a>';
+    });
+    nav += '<div class="nx-group">Control Panel</div>' + admin;
     document.body.insertAdjacentHTML('afterbegin',
       '<aside class="nx-side" id="nx-side">' + nav + '</aside>' +
       '<header class="nx-top"><button class="nx-burger" onclick="document.getElementById(\'nx-side\').classList.toggle(\'open\')" aria-label="Menu">☰</button>' +

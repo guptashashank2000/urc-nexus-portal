@@ -3,6 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>URC Nexus</title>
 <link rel="stylesheet" href="nexus.css">
+<script src="modules.js"></script>
 <script src="nexus-core.js"></script>
 </head><body>
 <!-- Sign-in (shown when not signed in) -->
@@ -27,8 +28,8 @@
   </div>
   <h2>At a glance</h2>
   <div class="tiles" id="tiles"></div>
-  <h2>Modules</h2>
-  <div class="card"><b>🚚 Yatra · Trip &amp; POD register</b><p class="sub" style="margin:6px 0 0">Indent → trip → LR → costs → POD → billing → closure. Being built next, on the rules approved in Design Note v0.4.</p></div>
+  <h2>The URC Nexus map</h2>
+  <div id="map"></div>
   <div class="card" id="access-card"></div>
 </main>
 
@@ -64,6 +65,13 @@
     } catch (x) {}
   }
   document.getElementById('tiles').innerHTML = tiles.join('');
+  const W = { 1: 'Wave 1 · company-wide control', 2: 'Wave 2 · operations', 3: 'Wave 3 · cash loop', 4: 'Wave 4 · sales & dashboards', 5: 'Wave 5 · company' };
+  document.getElementById('map').innerHTML = [1, 2, 3, 4, 5].map(w => {
+    const ms = NEXUS_MODULES.filter(x => x.wave === w && (!x.directorOnly || m.is_director));
+    return ms.length ? '<div class="nx-group" style="color:var(--mute);margin:12px 0 6px">' + W[w] + '</div><div class="tiles">' +
+      ms.map(x => '<a class="tile" href="module.html?m=' + x.key + '"><b style="font-size:16px">' + x.icon + ' ' + e(x.name) + '</b><small>' +
+        x.functions.length + ' functions · ' + (x.design ? 'designed' : 'planned') + '</small></a>').join('') + '</div>' : '';
+  }).join('');
   document.getElementById('access-card').innerHTML = '<b>Your access</b><p class="sub" style="margin:6px 0 0">Roles: ' +
     m.role_names.map(r => '<span class="pill">' + e(r) + '</span>').join('') + '<br>Branches: ' +
     (m.user.all_india || m.is_director ? '<span class="pill ok">All India</span>' : m.branches.map(b => '<span class="pill">' + e(b) + '</span>').join('')) + '</p>';

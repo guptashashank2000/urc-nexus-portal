@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URC Nexus</title>
+<link rel="stylesheet" href="nexus.css">
+<script src="modules.js"></script>
+<script src="nexus-core.js"></script>
+</head><body>
+<main id="main" class="hidden"></main>
+<script>
+const WAVES = { 0: 'Live', 1: 'Wave 1 · company-wide control', 2: 'Wave 2 · operations', 3: 'Wave 3 · cash loop', 4: 'Wave 4 · sales & dashboards', 5: 'Wave 5 · company' };
+(async function () {
+  const key = new URLSearchParams(location.search).get('m') || 'home';
+  const md = NEXUS_MODULES.find(x => x.key === key);
+  const ok = await NEXUS.boot(key);
+  if (ok !== true) { location.href = 'index.html'; return; }
+  const e = NEXUS.esc, main = document.getElementById('main');
+  main.classList.remove('hidden');
+  if (!md || (md.directorOnly && !NEXUS.me.is_director)) {
+    main.innerHTML = '<div class="empty">This page is not available to you.</div>'; return;
+  }
+  document.title = md.name + ' · URC Nexus';
+  const status = md.wave === 0 ? '<span class="pill ok">Live</span>'
+    : md.design ? '<span class="pill warn">Designed · being built</span>' : '<span class="pill">Planned</span>';
+  main.innerHTML =
+    '<div class="hero"><h1>' + md.icon + ' <span>' + e(md.name) + '</span></h1><p>' + e(md.purpose) + '</p>' +
+    '<p style="margin-top:10px">' + status + ' <span class="pill">' + e(WAVES[md.wave] || '') + '</span>' +
+    (md.directorOnly ? ' <span class="pill off">Private · Directors only</span>' : '') + '</p></div>' +
+    '<h2>Functions</h2><div class="tiles fn">' +
+    md.functions.map(f => {
+      const live = !!f[2] && (f[2].indexOf('#users') < 0 || NEXUS.can('ADMIN_USERS')) && (f[2].indexOf('#branches') < 0 || NEXUS.can('ADMIN_BRANCHES'))
+                   && (f[2].indexOf('#audit') < 0 || NEXUS.me.is_director || NEXUS.me.roles.includes('FINANCE'));
+      return (live ? '<a class="tile" href="' + f[2] + '">' : '<div class="tile soon">') +
+        '<b class="fn-name">' + e(f[0]) + '</b><small>' + e(f[1]) + '</small><div style="margin-top:8px">' +
+        (live ? '<span class="pill ok">Open</span>' : '<span class="pill">Coming in W' + md.wave + '</span>') + '</div>' +
+        (live ? '</a>' : '</div>');
+    }).join('') + '</div>' +
+    (md.wave ? '<div class="card" style="margin-top:14px"><b>How this module gets built</b><p class="sub" style="margin:6px 0 0">' +
+      'Each module is designed with you first (a design note to mark up), then built, tested with test records, and switched on. ' +
+      'Until then this page shows what it will do.</p></div>' : '');
+})();
+</script>
+</body></html>
