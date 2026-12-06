@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URC Nexus</title>
+<link rel="stylesheet" href="nexus.css">
+<script src="nexus-core.js"></script>
+</head><body>
+<!-- Sign-in (shown when not signed in) -->
+<div class="login hidden" id="login">
+  <div class="box">
+    <h1>URC Nexus</h1>
+    <p class="sub">URC Logistics Pvt Ltd · company operating system</p>
+    <div class="err hidden" id="login-err"></div>
+    <button class="btn google" onclick="NEXUS.signIn()">
+      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.8 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+      Sign in with Google
+    </button>
+    <p class="note">Only people added to URC Nexus by the System Administrator can sign in. Use the Google account your access was set up with.</p>
+  </div>
+</div>
+
+<!-- Portal home (shown after sign-in) -->
+<main class="hidden" id="home">
+  <div class="hero">
+    <h1>Welcome to <span>URC Nexus</span></h1>
+    <p id="hello"></p>
+  </div>
+  <h2>At a glance</h2>
+  <div class="tiles" id="tiles"></div>
+  <h2>Modules</h2>
+  <div class="card"><b>🚚 Yatra · Trip &amp; POD register</b><p class="sub" style="margin:6px 0 0">Indent → trip → LR → costs → POD → billing → closure. Being built next, on the rules approved in Design Note v0.4.</p></div>
+  <div class="card" id="access-card"></div>
+</main>
+
+<script>
+(async function () {
+  const state = await NEXUS.boot('home');
+  const err = sessionStorage.getItem('nx-err');
+  if (state !== true) {
+    document.getElementById('login').classList.remove('hidden');
+    let msg = err;
+    if (state === 'unregistered') msg = 'This Google account (' + (NEXUS.me.email || '') + ') has not been given access to URC Nexus. Ask your System Administrator.';
+    if (msg && /database error|not been given access|only @/i.test(msg)) msg = 'This Google account has not been given access to URC Nexus, Ask your System Administrator.';
+    if (msg) { const el = document.getElementById('login-err'); el.textContent = msg; el.classList.remove('hidden'); }
+    sessionStorage.removeItem('nx-err');
+    return;
+  }
+  sessionStorage.removeItem('nx-err');
+  const m = NEXUS.me, e = NEXUS.esc;
+  document.getElementById('home').classList.remove('hidden');
+  document.getElementById('hello').textContent = 'Signed in as ' + m.user.full_name + ' · ' + m.role_names.join(', ');
+  const tiles = [];
+  tiles.push('<div class="tile"><b>' + m.branches.length + '</b><small>Branches in your scope</small></div>');
+  tiles.push('<div class="tile"><b>' + m.roles.length + '</b><small>Your roles</small></div>');
+  if (NEXUS.can('ADMIN_USERS')) {
+    try { const u = await NEXUS.rpc('nexus_list_users');
+      tiles.push('<a class="tile" href="admin.html#users"><b>' + u.filter(x => x.is_active).length + '</b><small>Active users</small></a>');
+      tiles.push('<a class="tile" href="admin.html#users"><b>' + u.filter(x => x.is_active && !x.linked).length + '</b><small>Not yet signed in</small></a>');
+    } catch (x) {}
+  }
+  if (NEXUS.can('ADMIN_BRANCHES')) {
+    try { const b = await NEXUS.rpc('nexus_list_branches');
+      tiles.push('<a class="tile" href="admin.html#branches"><b>' + b.filter(x => x.is_active).length + '</b><small>Active branches</small></a>');
+    } catch (x) {}
+  }
+  document.getElementById('tiles').innerHTML = tiles.join('');
+  document.getElementById('access-card').innerHTML = '<b>Your access</b><p class="sub" style="margin:6px 0 0">Roles: ' +
+    m.role_names.map(r => '<span class="pill">' + e(r) + '</span>').join('') + '<br>Branches: ' +
+    (m.user.all_india || m.is_director ? '<span class="pill ok">All India</span>' : m.branches.map(b => '<span class="pill">' + e(b) + '</span>').join('')) + '</p>';
+})();
+</script>
+</body></html>

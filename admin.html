@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control Panel · URC Nexus</title>
+<link rel="stylesheet" href="nexus.css">
+<script src="nexus-core.js"></script>
+</head><body>
+<main id="main" class="hidden">
+  <div class="tabs" id="tabs"></div>
+
+  <!-- ============ USERS ============ -->
+  <section id="sec-users" class="hidden">
+    <h1>Users &amp; access</h1>
+    <p class="sub">Who can sign in, their roles, branches and screen permissions. The database enforces exactly what you tick here.</p>
+    <div class="split">
+      <div>
+        <div class="toolbar">
+          <input id="u-search" placeholder="Search name, email, role…">
+          <select id="u-status"><option value="active">Active</option><option value="all">All</option><option value="inactive">Deactivated</option></select>
+        </div>
+        <button class="btn" id="u-add" style="width:100%;margin-bottom:10px">+ Add person</button>
+        <div id="u-list"></div>
+      </div>
+      <div id="u-panel" class="hidden">
+        <div class="card">
+          <h2 style="margin-top:0" id="u-title">Person</h2>
+          <div class="row2">
+            <div><label class="f">Company email</label><input id="f-email" type="email" autocomplete="off"></div>
+            <div><label class="f">Full name</label><input id="f-name"></div>
+            <div><label class="f">Designation</label><input id="f-desig"></div>
+            <div><label class="f">Home branch</label><select id="f-home"></select></div>
+          </div>
+          <label class="f">Roles</label><div class="checks" id="f-roles"></div>
+          <div class="note" id="f-roles-note"></div>
+          <label class="f">Extra branches (beyond the home branch)</label><div class="checks" id="f-branches"></div>
+          <label class="f">Scope &amp; status</label>
+          <div class="checks">
+            <label id="l-allindia"><input type="checkbox" id="f-allindia"> All-India access</label>
+            <label><input type="checkbox" id="f-active" checked> Active</label>
+          </div>
+          <div class="note" id="f-status-note"></div>
+          <div class="sticky"><button class="btn ghost" id="u-cancel">Close</button><button class="btn" id="u-save">Save person</button></div>
+        </div>
+        <div class="card" id="g-card">
+          <h2 style="margin-top:0">Screen permissions</h2>
+          <p class="sub">Ticks come from the role templates when a role is added. Adjust per person if needed.</p>
+          <div class="scroll"><table class="t" id="g-table"></table></div>
+          <div class="sticky inline"><button class="btn" id="g-save">Save permissions</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ BRANCHES ============ -->
+  <section id="sec-branches" class="hidden">
+    <h1>Branch master</h1>
+    <p class="sub">One row per office. The three-letter code goes into every document number and never changes. Closed branches are deactivated, never deleted.</p>
+    <div class="split">
+      <div><button class="btn" id="b-add" style="width:100%;margin-bottom:10px">+ Add branch</button><div id="b-list"></div></div>
+      <div id="b-panel" class="hidden"><div class="card">
+        <h2 style="margin-top:0" id="b-title">Branch</h2>
+        <div class="row2">
+          <div><label class="f">Code (3 letters, permanent)</label><input id="b-code" maxlength="3" style="text-transform:uppercase"></div>
+          <div><label class="f">Name</label><input id="b-name"></div>
+          <div><label class="f">Type</label><select id="b-type"><option value="BRANCH">Branch</option><option value="RO">Regional Office</option><option value="HO">Head Office</option></select></div>
+          <div><label class="f">Regional office</label><select id="b-ro"></select></div>
+          <div><label class="f">Payment hub (where its payment requests go)</label><select id="b-hub"></select></div>
+        </div>
+        <label class="f">Flags</label>
+        <div class="checks"><label><input type="checkbox" id="b-ishub"> This office is a payment hub</label><label><input type="checkbox" id="b-active" checked> Active</label></div>
+        <div class="sticky"><button class="btn ghost" id="b-cancel">Close</button><button class="btn" id="b-save">Save branch</button></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============ AUDIT ============ -->
+  <section id="sec-audit" class="hidden">
+    <h1>Audit log</h1>
+    <p class="sub">Every change to access, branches and settings: who, when, old value, new value. Nobody can edit or delete these entries.</p>
+    <div class="toolbar">
+      <input id="a-search" placeholder="Search person, record, value…">
+      <input id="a-from" type="date"><input id="a-to" type="date">
+      <button class="btn" id="a-go" style="flex:0 0 auto">Search</button>
+    </div>
+    <div id="a-list"></div>
+  </section>
+</main>
+
+<script>
+const e = NEXUS.esc;
+let LK = null, USERS = [], CUR = null, BRANCHES = [], CURB = null;
+
+(async function () {
+  const ok = await NEXUS.boot(location.hash.replace('#', '') || 'users');
+  if (ok !== true) { location.href = 'index.html'; return; }
+  LK = await NEXUS.rpc('nexus_lookups');
+  document.getElementById('main').classList.remove('hidden');
+  const tabs = [];
+  if (NEXUS.can('ADMIN_USERS')) tabs.push(['users', 'Users & access']);
+  if (NEXUS.can('ADMIN_BRANCHES')) tabs.push(['branches', 'Branch master']);
+  if (NEXUS.me.is_director || NEXUS.me.roles.includes('FINANCE')) tabs.push(['audit', 'Audit log']);
+  if (!tabs.length) { document.getElementById('main').innerHTML = '<div class="empty">You have no Control Panel screens.</div>'; return; }
+  window.TABS = tabs;
+  window.addEventListener('hashchange', route); route();
+})();
+
+function route() {
+  let t = location.hash.replace('#', '');
+  if (!TABS.some(x => x[0] === t)) t = TABS[0][0];
+  document.getElementById('tabs').innerHTML = TABS.map(x => '<a href="#' + x[0] + '" class="' + (x[0] === t ? 'on' : '') + '">' + x[1] + '</a>').join('');
+  document.querySelectorAll('.nx-side a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === 'admin.html#' + t));
+  ['users', 'branches', 'audit'].forEach(s => document.getElementById('sec-' + s).classList.toggle('hidden', s !== t));
+  ({ users: loadUsers, branches: loadBranches, audit: loadAudit })[t]();
+}
+const roleName = c => (LK.roles.find(r => r.code === c) || {}).name || c;
+
+/* ---------------- USERS ---------------- */
+async function loadUsers() {
+  try { USERS = await NEXUS.rpc('nexus_list_users'); } catch (x) { return NEXUS.toast(x.message, true); }
+  drawUsers();
+  document.getElementById('u-add').disabled = !NEXUS.can('ADMIN_USERS', 'add');
+}
+function drawUsers() {
+  const q = document.getElementById('u-search').value.toLowerCase(), st = document.getElementById('u-status').value;
+  const rows = USERS.filter(u => (st === 'all' || (st === 'active') === u.is_active) &&
+    (!q || (u.full_name + ' ' + u.email + ' ' + u.roles.map(roleName).join(' ') + ' ' + u.home_branch).toLowerCase().includes(q)));
+  document.getElementById('u-list').innerHTML = rows.length ? rows.map(u =>
+    '<div class="list-item" onclick="openUser(\'' + u.id + '\')"><b>' + e(u.full_name) + '</b> ' +
+    (u.is_active ? '' : '<span class="pill off">Deactivated</span>') + (u.linked ? '' : '<span class="pill warn">Not signed in yet</span>') +
+    '<div class="meta">' + e(u.email) + ' · ' + e(u.home_branch) + (u.all_india ? ' · All India' : '') + '</div>' +
+    '<div>' + u.roles.map(r => '<span class="pill">' + e(roleName(r)) + '</span>').join('') + '</div></div>').join('')
+    : '<div class="empty">No one matches.</div>';
+}
+document.getElementById('u-search').oninput = drawUsers;
+document.getElementById('u-status').onchange = drawUsers;
+document.getElementById('u-add').onclick = () => openUser(null);
+document.getElementById('u-cancel').onclick = () => document.getElementById('u-panel').classList.add('hidden');
+
+async function openUser(id) {
+  const dir = NEXUS.me.is_director;
+  CUR = id ? await NEXUS.rpc('nexus_user_detail', { p_user_id: id }) : { user: { home_branch: NEXUS.me.user.home_branch, is_active: true }, roles: [], branches: [], grants: [] };
+  const u = CUR.user, self = id && id === NEXUS.me.user.id;
+  const locked = id && !dir && CUR.roles.some(r => (LK.roles.find(x => x.code === r) || {}).director_only_grant);
+  const canWrite = id ? NEXUS.can('ADMIN_USERS', 'edit') : NEXUS.can('ADMIN_USERS', 'add');
+  const ro = !canWrite || locked || (self && !dir);
+  document.querySelectorAll('#u-panel input, #u-panel select').forEach(i => i.disabled = ro);
+  document.getElementById('u-title').textContent = id ? u.full_name : 'Add person';
+  document.getElementById('f-email').value = u.email || '';
+  if (id && !dir) document.getElementById('f-email').disabled = true;
+  document.getElementById('f-name').value = u.full_name || '';
+  document.getElementById('f-desig').value = u.designation || '';
+  const act = LK.branches.filter(b => b.is_active);
+  document.getElementById('f-home').innerHTML = act.map(b => '<option value="' + b.code + '"' + (b.code === u.home_branch ? ' selected' : '') + '>' + e(b.code + ' · ' + b.name) + '</option>').join('');
+  document.getElementById('f-roles').innerHTML = LK.roles.map(r => {
+    const lock = r.director_only_grant && !dir;
+    return '<label class="' + (lock ? 'locked' : '') + '" title="' + e(r.description || '') + '"><input type="checkbox" value="' + r.code + '"' +
+      (CUR.roles.includes(r.code) ? ' checked' : '') + (lock || ro ? ' disabled' : '') + '> ' + e(r.name) + (lock ? ' 🔒' : '') + '</label>';
+  }).join('');
+  document.getElementById('f-roles-note').textContent = dir ? '' : '🔒 Only a Director can give these roles. Ask a Director if needed.';
+  document.getElementById('f-branches').innerHTML = act.map(b => '<label><input type="checkbox" value="' + b.code + '"' + (CUR.branches.includes(b.code) ? ' checked' : '') + (ro ? ' disabled' : '') + '> ' + e(b.code) + '</label>').join('');
+  document.getElementById('f-allindia').checked = !!u.all_india;
+  if (!dir) document.getElementById('f-allindia').disabled = true;
+  document.getElementById('f-active').checked = u.is_active !== false;
+  const note = [];
+  if (self && !dir) note.push('You cannot change your own access.');
+  if (locked) note.push('Only a Director can change this person.');
+  if (id && !CUR.linked) note.push('Has not signed in yet.');
+  if (u.last_sign_in_at) note.push('Last seen ' + NEXUS.fmtDate(u.last_sign_in_at) + '.');
+  document.getElementById('f-status-note').textContent = note.join(' ');
+  document.getElementById('u-save').disabled = ro;
+  document.getElementById('g-card').classList.toggle('hidden', !id);
+  if (id) drawGrants(ro);
+  document.getElementById('u-panel').classList.remove('hidden');
+  document.getElementById('u-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+document.getElementById('u-save').onclick = async () => {
+  const wasActive = CUR.user.id ? CUR.user.is_active : true, nowActive = document.getElementById('f-active').checked;
+  const p = {
+    id: CUR.user.id || null,
+    email: document.getElementById('f-email').value.trim().toLowerCase(),
+    full_name: document.getElementById('f-name').value.trim(),
+    designation: document.getElementById('f-desig').value.trim(),
+    home_branch: document.getElementById('f-home').value,
+    roles: [...document.querySelectorAll('#f-roles input:checked')].map(i => i.value),
+    branches: [...document.querySelectorAll('#f-branches input:checked')].map(i => i.value),
+    all_india: document.getElementById('f-allindia').checked,
+    is_active: nowActive,
+  };
+  if (wasActive && !nowActive && !(await NEXUS.confirm('Deactivate ' + p.full_name + '?',
+      p.email + ' will be blocked from signing in immediately. Their name stays on every record they touched, and you can reactivate them later.', 'Deactivate'))) return;
+  try {
+    const id = await NEXUS.rpc('nexus_save_user', { p });
+    NEXUS.toast('Saved'); await loadUsers(); openUser(id);
+  } catch (x) { NEXUS.toast(x.message, true); }
+};
+
+function drawGrants(ro) {
+  const dir = NEXUS.me.is_director, by = {};
+  CUR.grants.forEach(g => by[g.screen_code] = g);
+  const acts = [['can_view', 'View'], ['can_add', 'Add'], ['can_edit', 'Edit'], ['can_approve', 'Approve']];
+  document.getElementById('g-table').innerHTML = '<tr><th>Screen</th>' + acts.map(a => '<th>' + a[1] + '</th>').join('') + '</tr>' +
+    LK.screens.map(s => {
+      const g = by[s.code] || {}, lock = s.director_only_grant && !dir;
+      return '<tr><td>' + e(s.module) + ' · ' + e(s.name) + (lock ? ' 🔒' : '') + '</td>' + acts.map(a =>
+        '<td><input type="checkbox" data-s="' + s.code + '" data-a="' + a[0] + '"' + (g[a[0]] ? ' checked' : '') + (ro || lock ? ' disabled' : '') + '></td>').join('') + '</tr>';
+    }).join('');
+  document.getElementById('g-save').disabled = ro;
+}
+document.getElementById('g-save').onclick = async () => {
+  const m = {};
+  document.querySelectorAll('#g-table input').forEach(i => { (m[i.dataset.s] = m[i.dataset.s] || { screen_code: i.dataset.s })[i.dataset.a] = i.checked; });
+  try { await NEXUS.rpc('nexus_save_grants', { p_user_id: CUR.user.id, p_grants: Object.values(m) }); NEXUS.toast('Permissions saved'); openUser(CUR.user.id); }
+  catch (x) { NEXUS.toast(x.message, true); }
+};
+
+/* ---------------- BRANCHES ---------------- */
+async function loadBranches() {
+  try { BRANCHES = await NEXUS.rpc('nexus_list_branches'); } catch (x) { return NEXUS.toast(x.message, true); }
+  const tn = { HO: 'Head Office', RO: 'Regional Office', BRANCH: 'Branch' };
+  document.getElementById('b-list').innerHTML = BRANCHES.map(b =>
+    '<div class="list-item" onclick="openBranch(\'' + b.code + '\')"><b>' + e(b.code) + ' · ' + e(b.name) + '</b> ' +
+    (b.is_active ? '' : '<span class="pill off">Closed</span>') + (b.is_payment_hub ? '<span class="pill ok">Payment hub</span>' : '') +
+    '<div class="meta">' + tn[b.branch_type] + ' · RO ' + e(b.regional_office) + ' · pays via ' + e(b.payment_hub) + ' · ' + b.users + ' active users</div></div>').join('');
+  document.getElementById('b-add').disabled = !NEXUS.can('ADMIN_BRANCHES', 'add');
+}
+document.getElementById('b-add').onclick = () => openBranch(null);
+document.getElementById('b-cancel').onclick = () => document.getElementById('b-panel').classList.add('hidden');
+function openBranch(code) {
+  const b = BRANCHES.find(x => x.code === code) || { branch_type: 'BRANCH', is_active: true };
+  CURB = code;
+  const ro = !NEXUS.can('ADMIN_BRANCHES', code ? 'edit' : 'add');
+  document.querySelectorAll('#b-panel input, #b-panel select').forEach(i => i.disabled = ro);
+  document.getElementById('b-title').textContent = code ? b.code + ' · ' + b.name : 'Add branch';
+  document.getElementById('b-code').value = b.code || ''; if (code) document.getElementById('b-code').disabled = true;
+  document.getElementById('b-name').value = b.name || '';
+  document.getElementById('b-type').value = b.branch_type;
+  const opts = (list, sel) => list.map(x => '<option value="' + x.code + '"' + (x.code === sel ? ' selected' : '') + '>' + e(x.code + ' · ' + x.name) + '</option>').join('');
+  document.getElementById('b-ro').innerHTML = '<option value="">(itself)</option>' + opts(BRANCHES.filter(x => x.branch_type !== 'BRANCH' && x.is_active), b.regional_office);
+  document.getElementById('b-hub').innerHTML = '<option value="">(itself)</option>' + opts(BRANCHES.filter(x => x.is_payment_hub && x.is_active), b.payment_hub);
+  document.getElementById('b-ishub').checked = !!b.is_payment_hub;
+  document.getElementById('b-active').checked = b.is_active !== false;
+  document.getElementById('b-save').disabled = ro;
+  document.getElementById('b-panel').classList.remove('hidden');
+  document.getElementById('b-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+document.getElementById('b-save').onclick = async () => {
+  const p = { code: document.getElementById('b-code').value.trim().toUpperCase(), name: document.getElementById('b-name').value.trim(),
+    branch_type: document.getElementById('b-type').value, regional_office: document.getElementById('b-ro').value,
+    payment_hub: document.getElementById('b-hub').value, is_payment_hub: document.getElementById('b-ishub').checked,
+    is_active: document.getElementById('b-active').checked };
+  const was = BRANCHES.find(x => x.code === p.code);
+  if (was && was.is_active && !p.is_active && !(await NEXUS.confirm('Close ' + p.code + '?', 'The branch will be marked closed. Its history stays and it can be reopened.', 'Close branch'))) return;
+  try { await NEXUS.rpc('nexus_save_branch', { p }); NEXUS.toast('Saved'); LK = await NEXUS.rpc('nexus_lookups'); await loadBranches(); openBranch(p.code); }
+  catch (x) { NEXUS.toast(x.message, true); }
+};
+
+/* ---------------- AUDIT ---------------- */
+async function loadAudit() {
+  const args = { p_search: document.getElementById('a-search').value || null,
+    p_from: document.getElementById('a-from').value || null, p_to: document.getElementById('a-to').value || null, p_limit: 300 };
+  let rows; try { rows = await NEXUS.rpc('nexus_audit', args); } catch (x) { return NEXUS.toast(x.message, true); }
+  const skip = ['updated_at', 'updated_by', 'created_at', 'last_sign_in_at'];
+  const diff = a => {
+    const o = a.old_values || {}, n = a.new_values || {};
+    return Object.keys(Object.assign({}, o, n)).filter(k => !skip.includes(k) && JSON.stringify(o[k]) !== JSON.stringify(n[k]))
+      .map(k => '<div>' + e(k) + ': ' + (k in o ? '<s>' + e(JSON.stringify(o[k])) + '</s> ' : '') + (k in n ? '→ <ins>' + e(JSON.stringify(n[k])) + '</ins>' : '(removed)') + '</div>').join('');
+  };
+  document.getElementById('a-list').innerHTML = rows.length ? '<div class="scroll"><table class="t"><tr><th>When</th><th>Who</th><th>What</th><th>Change</th></tr>' +
+    rows.map(a => '<tr><td style="white-space:nowrap">' + NEXUS.fmtDate(a.at) + '</td><td>' + e(a.actor_email) + '</td><td><span class="pill">' + e(a.action) + '</span><br>' +
+      e(a.table_name.replace(/^(adm|core)\./, '')) + '<br><small>' + e(a.record_key) + '</small></td><td class="diff">' + diff(a) + '</td></tr>').join('') + '</table></div>'
+    : '<div class="empty">No entries for this search.</div>';
+}
+document.getElementById('a-go').onclick = loadAudit;
+</script>
+</body></html>
